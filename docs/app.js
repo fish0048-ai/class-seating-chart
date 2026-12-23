@@ -987,6 +987,33 @@
       uploadOneRosterPhoto(rosterPhotoOne.files && rosterPhotoOne.files[0]);
     });
   }
+  var photoSizeSelect = document.getElementById('photoSizeSelect');
+  var photoSizeSaved = '';
+  try { photoSizeSaved = localStorage.getItem('class-seating-photo-size') || ''; } catch (ignore) {}
+  document.body.setAttribute('data-photo-size', /^[sml]$/.test(photoSizeSaved) ? photoSizeSaved : 'm');
+  if (photoSizeSelect) {
+    photoSizeSelect.value = document.body.getAttribute('data-photo-size');
+    photoSizeSelect.addEventListener('change', function () {
+      var size = /^[sml]$/.test(photoSizeSelect.value) ? photoSizeSelect.value : 'm';
+      document.body.setAttribute('data-photo-size', size);
+      try { localStorage.setItem('class-seating-photo-size', size); } catch (ignore) {}
+    });
+  }
+  var photoZoom = document.getElementById('photoZoom');
+  if (photoZoom) {
+    document.addEventListener('click', function (event) {
+      var thumb = event.target.closest && event.target.closest('img.grade-photo');
+      if (thumb) {
+        document.getElementById('photoZoomImg').src = thumb.src;
+        photoZoom.hidden = false;
+        return;
+      }
+      if (!photoZoom.hidden) photoZoom.hidden = true;
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape') photoZoom.hidden = true;
+    });
+  }
   var rosterPhotoModal = document.getElementById('rosterPhotoModal');
   if (rosterPhotoModal) {
     rosterPhotoModal.addEventListener('keydown', function (event) {
@@ -3941,6 +3968,8 @@
         btn.hidden = forTab !== App.teacherTab;
       }
     });
+    var photoSizeWrap = document.getElementById('photoSizeWrap');
+    if (photoSizeWrap) photoSizeWrap.hidden = App.teacherTab !== 'roster' && App.teacherTab !== 'grades';
     var saveBtn = document.getElementById('btnDatabaseSave');
     if (saveBtn) saveBtn.hidden = App.teacherTab !== 'roster' || !viewingLiveScores();
     var footer = document.querySelector('.teacher-footer');
