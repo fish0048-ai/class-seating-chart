@@ -242,6 +242,13 @@
           </div>
           <p id="scoreDayLabel" class="score-day-label teacher-date-only">正在看今天的加扣分</p>
           <button type="button" class="tool teacher-tab-only" data-for-tab="roster" id="btnDbAdd">新增一列</button>
+          <label class="photo-size-pick" id="photoSizeWrap" hidden>照片大小
+            <select id="photoSizeSelect" aria-label="照片大小">
+              <option value="s">小</option>
+              <option value="m">中</option>
+              <option value="l">大</option>
+            </select>
+          </label>
           <button type="button" class="tool teacher-tab-only" data-for-tab="roster" id="btnRosterPhotos">上傳學生照片</button>
           <input id="rosterPhotoFiles" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden />
           <input id="rosterPhotoOne" type="file" accept="image/jpeg,image/png,image/webp" hidden />
@@ -1153,6 +1160,10 @@
           <button type="button" class="tool primary" id="btnAiCheckClassroom" hidden>寫成 Classroom 草稿分數</button>
         </div>
       </div>
+    </div>
+
+    <div id="photoZoom" class="photo-zoom" hidden role="dialog" aria-modal="true" aria-label="放大學生照片">
+      <img id="photoZoomImg" alt="學生照片放大" />
     </div>
 
     <div id="rosterPhotoModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="rosterPhotoTitle">

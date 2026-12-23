@@ -149,6 +149,54 @@ test('成績各表的姓名旁也顯示學生照片，沒有照片的只顯示�
   await support.expectHealthy(health);
 });
 
+test('照片大小可選小／中／大並記住，成績頁點照片可放大，Esc 或點一下關閉', async function ({ page }) {
+  const health = support.trackHealth(page);
+  await mockPhotoApi(page, {
+    photos: [{ seatNo: '01', name: '測生甲', photo: PIXEL_URL }]
+  });
+  await support.openApp(page);
+  const roster = new RosterPage(page);
+  await roster.open();
+
+  const sizePicker = page.getByLabel('照片大小');
+  await expect(sizePicker).toBeVisible();
+  async function width(locator) {
+    return Math.round((await locator.boundingBox()).width);
+  }
+  await sizePicker.selectOption({ label: '小' });
+  const small = await width(roster.photo('測生甲'));
+  await sizePicker.selectOption({ label: '大' });
+  const large = await width(roster.photo('測生甲'));
+  await sizePicker.selectOption({ label: '中' });
+  const medium = await width(roster.photo('測生甲'));
+  expect(small).toBeLessThan(medium);
+  expect(medium).toBeLessThan(large);
+  expect(medium, '預設中等尺寸不能再像以前一樣小').toBeGreaterThanOrEqual(90);
+
+  // 選過的大小重新載入後仍保留
+  await sizePicker.selectOption({ label: '大' });
+  await page.reload();
+  await roster.open();
+  await expect(page.getByLabel('照片大小')).toHaveValue('l');
+
+  await page.getByRole('button', { name: '成績', exact: true }).click();
+  const thumb = page.locator('#gradeTermWrap tr', { hasText: '測生甲' }).first().locator('img.grade-photo');
+  await expect(thumb).toHaveCount(1);
+  await expect(page.locator('#photoZoom')).toBeHidden();
+  await thumb.click();
+  await expect(page.locator('#photoZoom')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#photoZoom')).toBeHidden();
+  await thumb.click();
+  await page.locator('#photoZoom').click();
+  await expect(page.locator('#photoZoom')).toBeHidden();
+
+  // 非名單／成績分頁不顯示大小選單
+  await page.getByRole('button', { name: '課表', exact: true }).click();
+  await expect(page.getByLabel('照片大小')).toBeHidden();
+  await support.expectHealthy(health);
+});
+
 test('檔名沒有姓名時會讀取圖片內容切出多位學生，預覽確認後儲存並擋重複選擇', async function ({ page }) {
   const health = support.trackHealth(page);
   const calls = await mockPhotoApi(page, {

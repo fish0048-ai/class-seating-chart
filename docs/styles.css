@@ -3908,16 +3908,40 @@
   .db-table .col-class { width: 18%; }
   .db-table .col-seat { width: 14%; }
   .db-table .col-name { width: 30%; }
-  .db-table .col-photo { width: 64px; text-align: center; }
+  .db-table .col-photo { width: calc(var(--roster-photo-w) + 16px); text-align: center; }
   .db-table .col-score { width: 14%; }
   .db-table .col-del { width: 10%; text-align: right; }
+
+  /* 教師模式照片大小（小／中／大），老師在工具列選，會記住 */
+  body {
+    --roster-photo-w: 96px;
+    --roster-photo-h: 120px;
+    --grade-photo-w: 64px;
+    --grade-photo-h: 80px;
+  }
+  body[data-photo-size="s"] {
+    --roster-photo-w: 64px;
+    --roster-photo-h: 80px;
+    --grade-photo-w: 44px;
+    --grade-photo-h: 55px;
+  }
+  body[data-photo-size="l"] {
+    --roster-photo-w: 132px;
+    --roster-photo-h: 165px;
+    --grade-photo-w: 96px;
+    --grade-photo-h: 120px;
+  }
+
+  .photo-size-pick select {
+    min-height: 40px;
+  }
 
   .roster-photo {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 48px;
-    height: 60px;
+    width: var(--roster-photo-w);
+    height: var(--roster-photo-h);
     padding: 0;
     border: 1px solid var(--line);
     border-radius: 8px;
@@ -3945,12 +3969,36 @@
 
   .grade-photo {
     display: block;
-    width: 28px;
-    height: 35px;
-    margin-right: 6px;
+    width: var(--grade-photo-w);
+    height: var(--grade-photo-h);
+    margin-right: 8px;
     object-fit: cover;
-    border-radius: 4px;
+    border-radius: 6px;
     border: 1px solid var(--line);
+    cursor: zoom-in;
+  }
+
+  .photo-zoom {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(22, 48, 60, 0.45);
+    cursor: zoom-out;
+  }
+
+  .photo-zoom[hidden] { display: none; }
+
+  .photo-zoom img {
+    width: min(300px, 70vw);
+    aspect-ratio: 150 / 188;
+    object-fit: cover;
+    border-radius: 12px;
+    border: 4px solid #fff;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
+    background: #fff;
   }
 
   .sheet-table .sticky-2,
