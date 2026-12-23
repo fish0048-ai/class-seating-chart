@@ -3967,7 +3967,7 @@
       loadHwMissingTab();
     }
     if (App.teacherTab === 'conduct') loadConductTab();
-    if (App.teacherTab === 'roster') loadRosterPhotos(false);
+    if (App.teacherTab === 'roster' || App.teacherTab === 'grades') loadRosterPhotos(false);
     if (App.teacherTab === 'timetable') {
       App.ttFocusKey = '';
       loadTimetable();
@@ -6521,7 +6521,7 @@
       }).join('');
       return '<tr>' +
         '<td class="sticky-1">' + escapeHtml(row.seatNo) + '</td>' +
-        '<td class="sticky-2">' + escapeHtml(row.name) + '</td>' +
+        '<td class="sticky-2">' + gradeNameCell_(row.name) + '</td>' +
         cells +
         '<td class="col-total ' + scoreCellClass(row.total) + '">' + scoreCellText(row.total) + '</td>' +
         '<td class="col-total">' + row.avg + '</td>' +
@@ -7199,7 +7199,7 @@
 
   function studentBodyCells(row) {
     return '<td class="sticky-1">' + escapeHtml(row.seatNo) + '</td>' +
-      '<td class="sticky-2 name-col">' + escapeHtml(row.name) + '</td>';
+      '<td class="sticky-2 name-col">' + gradeNameCell_(row.name) + '</td>';
   }
 
   function renderTermGrades() {
@@ -7435,7 +7435,7 @@
       var parts = studentGradeParts(stu, App.weekKey);
       return '<tr>' +
         '<td class="sticky-1">' + escapeHtml(stu.seatNo) + '</td>' +
-        '<td class="sticky-2 name-col">' + escapeHtml(stu.name) + '</td>' +
+        '<td class="sticky-2 name-col">' + gradeNameCell_(stu.name) + '</td>' +
         '<td class="' + scoreCellClass(parts.classRaw) + '">' + scoreCellText(parts.classRaw) + '</td>' +
         '<td>' + (parts.classBonus || 0) + '</td>' +
         '<td>' + (parts.conduct ? '−' + parts.conduct : '0') + '</td>' +
@@ -11091,7 +11091,27 @@
     return '<button type="button" class="roster-photo empty" data-photo-pick aria-label="上傳 ' + escapeHtml(name) + ' 的照片">無照片</button>';
   }
 
+  /** 成績表姓名旁的小照片：照片讀到後才有圖，沒有照片就只顯示姓名。 */
+  function gradePhotoThumb_(name) {
+    if (!canEdit() || !name) return '';
+    var map = rosterPhotos.className === teacherTargetClass() ? rosterPhotos.map : null;
+    var src = map && map[photoNameKey(name)];
+    return src ? '<img class="grade-photo" src="' + escapeHtml(src) + '" alt="" />' : '';
+  }
+
+  function gradeNameCell_(name) {
+    return '<span class="grade-photo-slot" data-photo-name="' + escapeHtml(name || '') + '">' +
+      gradePhotoThumb_(name) + '</span>' + escapeHtml(name);
+  }
+
+  function fillGradePhotos_() {
+    document.querySelectorAll('.grade-photo-slot').forEach(function (slot) {
+      slot.innerHTML = gradePhotoThumb_(slot.getAttribute('data-photo-name'));
+    });
+  }
+
   function applyRosterPhotos() {
+    fillGradePhotos_();
     if (!els.dbBody) return;
     els.dbBody.querySelectorAll('tr').forEach(function (tr) {
       var cell = tr.querySelector('.col-photo');
@@ -11102,10 +11122,12 @@
     });
   }
 
-  /** 只讀目前選的那一班；「全部班級」不讀，避免一次載入全校照片。 */
+  /** 只讀目前選的那一班；「全部班級」不讀，避免一次載入全校照片。名單頁與成績頁共用。 */
   function loadRosterPhotos(force) {
-    var cn = rosterPhotoClass();
-    if (!cn || !canEdit() || App.appView !== 'teacher' || App.teacherTab !== 'roster') return;
+    var onRoster = App.teacherTab === 'roster';
+    var onGrades = App.teacherTab === 'grades';
+    var cn = onRoster ? rosterPhotoClass() : (onGrades ? teacherTargetClass() : '');
+    if (!cn || !canEdit() || App.appView !== 'teacher' || (!onRoster && !onGrades)) return;
     if (!force && rosterPhotos.className === cn && (rosterPhotos.map || rosterPhotos.loading === cn)) return;
     rosterPhotos = { className: cn, map: null, loading: cn };
     api('getStudentPhotos', [cn]).then(function (data) {

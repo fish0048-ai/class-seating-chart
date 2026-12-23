@@ -3938,6 +3938,26 @@
     color: var(--muted);
   }
 
+  .grade-photo-slot {
+    display: inline-block;
+    vertical-align: middle;
+  }
+
+  .grade-photo {
+    display: block;
+    width: 28px;
+    height: 35px;
+    margin-right: 6px;
+    object-fit: cover;
+    border-radius: 4px;
+    border: 1px solid var(--line);
+  }
+
+  .sheet-table .sticky-2,
+  .report-table .name-col {
+    white-space: nowrap;
+  }
+
   .roster-photo-card {
     width: min(920px, 95vw);
     max-height: 88vh;

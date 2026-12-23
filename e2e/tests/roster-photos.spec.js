@@ -118,6 +118,37 @@ test('教師名單顯示學生照片，座位表不顯示也不讀照片', async
   await support.expectHealthy(health);
 });
 
+test('成績各表的姓名旁也顯示學生照片，沒有照片的只顯示姓名', async function ({ page }) {
+  const health = support.trackHealth(page);
+  const calls = await mockPhotoApi(page, {
+    photos: [{ seatNo: '01', name: '測生甲', photo: PIXEL_URL }]
+  });
+  await support.openApp(page);
+  const roster = new RosterPage(page);
+  await roster.open();
+
+  await page.getByRole('button', { name: '成績', exact: true }).click();
+  await expect(page.locator('#gradeTermWrap')).toContainText('測生甲');
+  const termRowA = page.locator('#gradeTermWrap tr', { hasText: '測生甲' }).first();
+  const termRowB = page.locator('#gradeTermWrap tr', { hasText: '測生乙' }).first();
+  await expect(termRowA.locator('img.grade-photo')).toHaveCount(1);
+  await expect(termRowB.locator('img.grade-photo')).toHaveCount(0);
+  await expect(termRowB).toContainText('測生乙');
+
+  await page.getByRole('button', { name: '每日加扣', exact: true }).click();
+  await expect(page.locator('#sheetBody tr', { hasText: '測生甲' }).locator('img.grade-photo')).toHaveCount(1);
+  await expect(page.locator('#sheetBody tr', { hasText: '測生乙' }).locator('img.grade-photo')).toHaveCount(0);
+
+  // 同一班只讀一次照片，不因為切換分頁重複下載
+  expect(calls.get.map(function (c) { return c.className; })).toEqual(['測試班']);
+
+  // 回上課模式：座位表沒有任何照片
+  await page.getByRole('button', { name: '上課模式', exact: true }).click();
+  await expect(page.getByRole('button', { name: /01 號 測生甲/ })).toBeVisible();
+  await expect(page.locator('#board img')).toHaveCount(0);
+  await support.expectHealthy(health);
+});
+
 test('檔名沒有姓名時會讀取圖片內容切出多位學生，預覽確認後儲存並擋重複選擇', async function ({ page }) {
   const health = support.trackHealth(page);
   const calls = await mockPhotoApi(page, {
