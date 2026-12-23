@@ -261,6 +261,8 @@ function handleRequest_(req) {
         return getStudentPhotosApi_(req.className);
       case 'saveStudentPhotos':
         return saveStudentPhotosApi_(req.className, req.photos);
+      case 'recognizeStudentPhotos':
+        return recognizeStudentPhotosApi_(req.className, req.image, req.students);
       default:
         return { ok: false, error: '未知的操作：' + action };
     }
@@ -406,6 +408,72 @@ function saveStudentPhotosApi_(className, list) {
   } finally {
     lock.releaseLock();
   }
+}
+
+function studentPhotoDetectPrompt_(className, students) {
+  var roster = (Array.isArray(students) ? students : []).slice(0, 80).map(function (s) {
+    var seat = String((s && s.seatNo) || '').trim();
+    var name = String((s && s.name) || '').trim();
+    return name ? (seat ? seat + ' ' + name : name) : '';
+  }).filter(Boolean).join('、');
+  return [
+    '你是國中教師名單照片辨識助手。這張圖片可能是「多格學生照片卡截圖」（每格上方是學生大頭照，下方印有中文姓名、英文名、學號、#座號），也可能是單一位學生的照片。',
+    roster ? ('本班（' + className + '）名單：' + roster + '。') : ('班級：' + className + '。'),
+    '請由上而下、由左而右找出圖片裡每一位學生的大頭照與對應姓名：',
+    '1. box_2d：固定為 [ymin, xmin, ymax, xmax]，數值為 0 到 1000 的整數（左上角 [0,0]，右下角 [1000,1000]）。',
+    '2. box_2d 只框住該位學生的「大頭照圖片方框」本身（頭像與肩膀的照片區域），絕對不要把下方的中文姓名、英文姓名、學號、#座號文字框進去，也不要框到隔壁同學或卡片外框。',
+    '3. rawName：圖片上印的中文姓名（沒印中文姓名就填 ""）。',
+    '4. seatNo：圖片上印的座號數字，例如 #16 填 "16"（沒印座號就填 ""，不要把 H 開頭學號當座號）。',
+    '5. matchedName：若圖片上的中文姓名（可同時參考座號）對應本班名單中的某位學生，請填「名單上完全一致的姓名」（例如小字筆畫模糊但明顯是名單裡那位，就用名單寫法）；若明顯不在本班名單，或圖片完全沒有姓名文字，matchedName 填 ""，不要硬湊成別的名字。',
+    '只回傳 JSON：{"items":[{"matchedName":"","rawName":"","seatNo":"","box_2d":[0,0,1000,1000]}]}'
+  ].join('\n');
+}
+
+/** 讀取圖片裡的學生照片位置與對應姓名（支援整頁多格照片卡或單張照片）。 */
+function recognizeStudentPhotosApi_(className, imageDataUrl, students) {
+  var cn = String(className || '').trim();
+  if (!cn) throw new Error('請指定班級');
+  var apiKey = String(PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY') || '').trim();
+  if (!apiKey) {
+    throw new Error('AI_NO_KEY：還沒設定 Gemini 金鑰。請到 Apps Script「專案設定 → 指令碼屬性」新增 GEMINI_API_KEY');
+  }
+  var rawImg = String(imageDataUrl || '').trim();
+  var m = rawImg.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+\/=]+)$/);
+  if (!m) throw new Error('圖片格式不正確，請用 JPG、PNG 或 WebP');
+  if (m[2].length > 5000000) throw new Error('圖片太大，請縮小後再試');
+  var roster = parseMaybeJson_(students);
+  var parts = [
+    { text: studentPhotoDetectPrompt_(cn, roster) },
+    { inline_data: { mime_type: m[1], data: m[2] } }
+  ];
+  var reply = callGemini_(apiKey, parts);
+  var clean = String(reply || '').replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+  var parsed;
+  try {
+    parsed = JSON.parse(clean);
+  } catch (err) {
+    throw new Error('AI 回傳格式無法解析，請再試一次');
+  }
+  var list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.items) ? parsed.items : []);
+  var items = [];
+  list.slice(0, 60).forEach(function (it) {
+    if (!it || !Array.isArray(it.box_2d) || it.box_2d.length < 4) return;
+    var ymin = Math.max(0, Math.min(1000, Math.round(Number(it.box_2d[0]))));
+    var xmin = Math.max(0, Math.min(1000, Math.round(Number(it.box_2d[1]))));
+    var ymax = Math.max(0, Math.min(1000, Math.round(Number(it.box_2d[2]))));
+    var xmax = Math.max(0, Math.min(1000, Math.round(Number(it.box_2d[3]))));
+    if (!isFinite(ymin) || !isFinite(xmin) || !isFinite(ymax) || !isFinite(xmax)) return;
+    if (ymin > ymax) { var ty = ymin; ymin = ymax; ymax = ty; }
+    if (xmin > xmax) { var tx = xmin; xmin = xmax; xmax = tx; }
+    if (ymax - ymin < 20 || xmax - xmin < 20) return;
+    items.push({
+      matchedName: String(it.matchedName || '').trim(),
+      rawName: String(it.rawName || '').trim(),
+      seatNo: String(it.seatNo || '').replace(/^#/, '').trim(),
+      box_2d: [ymin, xmin, ymax, xmax]
+    });
+  });
+  return { ok: true, className: cn, items: items };
 }
 
 var TIMETABLE_CACHE_SECS_ = 600;

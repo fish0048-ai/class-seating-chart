@@ -2869,6 +2869,18 @@
         return data;
       });
     },
+    recognizeStudentPhotos: function (body) {
+      if (!cloudOn()) return Promise.reject(new Error('尚未連上雲端，無法辨識學生照片'));
+      body = body || {};
+      return CloudStore.request('recognizeStudentPhotos', {
+        className: body.className,
+        image: body.image,
+        students: body.students || []
+      }).then(function (data) {
+        if (!data || data.ok === false || data.error) throw new Error((data && data.error) || '無法辨識照片裡的學生');
+        return data;
+      });
+    },
     startHandoutCheck: function (body) {
       if (!cloudOn()) return Promise.reject(new Error('尚未連上雲端，無法使用 AI 檢查'));
       return CloudStore.handoutCheck('startHandoutCheck', body);
