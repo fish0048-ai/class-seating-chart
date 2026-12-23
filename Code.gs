@@ -1589,8 +1589,9 @@ var AI_CHECK_HEADERS_ = ['班級', '講義', '座號', '狀態', '寫完', '錯�
   '繳交時間', '繳交日', '期限日', 'Classroom 分數', '檔案', '嘗試次數', '檢查時間', '問題照片'];
 var AI_CHECK_JOB_KEY_ = 'AI_CHECK_JOB';
 var AI_CHECK_RUNNING_KEY_ = 'AI_CHECK_RUNNING';
-// Pro 優先（老師有 Google AI Pro）；flash 僅備援。GEMINI_MODEL 屬性可手動覆寫。
-var AI_MODELS_ = ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.0-flash'];
+// 最新最強優先（Gemini 4：Carbon 最強 → Neon 又快又強 → Helium 省額度），再退到 3.x 備援。
+// 2.5／2.0 系列官方已淘汰或關閉，不再使用。GEMINI_MODEL 屬性可手動覆寫（會排在最前面）。
+var AI_MODELS_ = ['gemini-4-carbon', 'gemini-4-neon', 'gemini-helium', 'gemini-3.8-flash', 'gemini-flash-latest'];
 var AI_MIN_GAP_MS_ = 7000;
 var AI_MAX_BYTES_ = 15 * 1024 * 1024;
 
@@ -1964,9 +1965,11 @@ function handoutCheckPrompt_(title) {
 /** 呼叫 Gemini；模型名稱會隨時間更新，找不到就換下一個並記住能用的。 */
 function callGemini_(apiKey, parts) {
   var props = PropertiesService.getScriptProperties();
-  // GEMINI_MODEL 手動覆寫 → 預設清單（Pro 優先）→ 上次成功的（避免舊 flash 快取永遠蓋掉 Pro）
+  // GEMINI_MODEL 手動覆寫 → 預設清單（最新最強優先）→ 上次成功的（放最後，避免舊快取蓋掉新模型）
   var models = [props.getProperty('GEMINI_MODEL')].concat(AI_MODELS_).concat([props.getProperty('AI_MODEL_OK')])
     .filter(function (m, i, arr) { return m && arr.indexOf(m) === i; });
+  var rateLimited = false;
+  var lastDenied = null;
   var body = JSON.stringify({
     contents: [{ role: 'user', parts: parts }],
     generationConfig: { temperature: 0, responseMimeType: 'application/json' }
@@ -1987,11 +1990,23 @@ function callGemini_(apiKey, parts) {
       return ((cand && cand.content && cand.content.parts) || []).map(function (p) { return p.text || ''; }).join('');
     }
     if (code === 404) continue;
-    if (code === 429) throw new Error('AI_RATE：額度暫時用完');
     var text = res.getContentText();
+    // 最新模型這組金鑰可能還沒開放或額度是 0：換下一個較舊的試，全部都被限流才算額度用完
+    if (code === 429) {
+      rateLimited = true;
+      continue;
+    }
+    var modelDenied = (code === 400 || code === 403) &&
+      /model/i.test(text) && !/API_KEY_INVALID|API key not valid|API_KEY_EXPIRED|API_KEY_SERVICE_BLOCKED|SERVICE_DISABLED|HTTP_REFERRER_BLOCKED|IP_ADDRESS_BLOCKED/i.test(text);
+    if (modelDenied && i < models.length - 1) {
+      lastDenied = models[i] + ' HTTP ' + code + ' ' + text;
+      continue;
+    }
     props.setProperty('AI_LAST_ERROR_RAW', (models[i] + ' HTTP ' + code + ' ' + text).slice(0, 2000));
     throw new Error(geminiErrorText_(code, text));
   }
+  if (rateLimited) throw new Error('AI_RATE：額度暫時用完');
+  if (lastDenied) props.setProperty('AI_LAST_ERROR_RAW', lastDenied.slice(0, 2000));
   throw new Error('AI_ERROR：找不到可用的 Gemini 模型，請在指令碼屬性加 GEMINI_MODEL 指定模型名稱');
 }
 
