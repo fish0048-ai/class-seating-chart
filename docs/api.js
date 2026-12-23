@@ -2850,6 +2850,25 @@
       if (!cloudOn()) return Promise.reject(new Error('尚未連上雲端'));
       return CloudStore.classroomWork('runAiAuto', {});
     },
+    /** 學生大頭照只在教師名單頁讀寫，不進整包資料，座位表不會載入。 */
+    getStudentPhotos: function (className) {
+      if (!cloudOn()) return Promise.reject(new Error('尚未連上雲端，無法讀學生照片'));
+      return CloudStore.request('getStudentPhotos', { className: className }).then(function (data) {
+        if (!data || data.ok === false || data.error) throw new Error((data && data.error) || '讀不到學生照片');
+        return data;
+      });
+    },
+    saveStudentPhotos: function (body) {
+      if (!cloudOn()) return Promise.reject(new Error('尚未連上雲端，無法存學生照片'));
+      body = body || {};
+      return CloudStore.request('saveStudentPhotos', {
+        className: body.className,
+        photos: body.photos || []
+      }).then(function (data) {
+        if (!data || data.ok === false || data.error) throw new Error((data && data.error) || '學生照片沒有存成功');
+        return data;
+      });
+    },
     startHandoutCheck: function (body) {
       if (!cloudOn()) return Promise.reject(new Error('尚未連上雲端，無法使用 AI 檢查'));
       return CloudStore.handoutCheck('startHandoutCheck', body);

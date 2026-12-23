@@ -942,10 +942,49 @@
   });
   if (els.dbBody) {
     els.dbBody.addEventListener('click', function (event) {
+      var pick = event.target.closest('[data-photo-pick]');
+      if (pick) {
+        var row = pick.closest('tr');
+        var input = document.getElementById('rosterPhotoOne');
+        if (!row || !input) return;
+        requireTeacher(function () {
+          rosterPhotoTarget = {
+            className: row.querySelector('[data-col="className"]').value.trim(),
+            seatNo: row.querySelector('[data-col="seatNo"]').value.trim(),
+            name: row.querySelector('[data-col="name"]').value.trim()
+          };
+          input.value = '';
+          input.click();
+        });
+        return;
+      }
       var btn = event.target.closest('[data-del]');
       if (!btn) return;
       var tr = btn.closest('tr');
       if (tr) tr.remove();
+    });
+  }
+  var rosterPhotoBtn = document.getElementById('btnRosterPhotos');
+  var rosterPhotoFiles = document.getElementById('rosterPhotoFiles');
+  var rosterPhotoOne = document.getElementById('rosterPhotoOne');
+  if (rosterPhotoBtn && rosterPhotoFiles) {
+    rosterPhotoBtn.addEventListener('click', function () {
+      requireTeacher(function () {
+        if (!rosterPhotoClass()) {
+          toast('請先在上方「班級」選一個班，再上傳照片');
+          return;
+        }
+        rosterPhotoFiles.value = '';
+        rosterPhotoFiles.click();
+      });
+    });
+    rosterPhotoFiles.addEventListener('change', function () {
+      uploadRosterPhotoFiles(rosterPhotoFiles.files);
+    });
+  }
+  if (rosterPhotoOne) {
+    rosterPhotoOne.addEventListener('change', function () {
+      uploadOneRosterPhoto(rosterPhotoOne.files && rosterPhotoOne.files[0]);
     });
   }
   var uploadBtn = document.getElementById('btnUpload');
@@ -3903,6 +3942,7 @@
       loadHwMissingTab();
     }
     if (App.teacherTab === 'conduct') loadConductTab();
+    if (App.teacherTab === 'roster') loadRosterPhotos(false);
     if (App.teacherTab === 'timetable') {
       App.ttFocusKey = '';
       loadTimetable();
@@ -10998,6 +11038,236 @@
     list.forEach(function (row) {
       addDatabaseRow(row, false);
     });
+    loadRosterPhotos(false);
+  }
+
+  var rosterPhotos = { className: '', map: null, loading: '' };
+  var rosterPhotoTarget = null;
+
+  function photoNameKey(name) {
+    return String(name || '').replace(/\s+/g, '');
+  }
+
+  function rosterPhotoClass() {
+    var filter = els.dbClassFilter ? els.dbClassFilter.value : '';
+    return filter && filter !== '__all__' ? filter : '';
+  }
+
+  function rosterPhotoCell(className, name) {
+    if (!canEdit() || !name) return '';
+    var map = rosterPhotos.className === className ? rosterPhotos.map : null;
+    var src = map && map[photoNameKey(name)];
+    if (src) {
+      return '<button type="button" class="roster-photo" data-photo-pick aria-label="更換 ' + escapeHtml(name) + ' 的照片">' +
+        '<img src="' + escapeHtml(src) + '" alt="' + escapeHtml(name) + ' 的照片" loading="lazy" /></button>';
+    }
+    if (!map) return '';
+    return '<button type="button" class="roster-photo empty" data-photo-pick aria-label="上傳 ' + escapeHtml(name) + ' 的照片">無照片</button>';
+  }
+
+  function applyRosterPhotos() {
+    if (!els.dbBody) return;
+    els.dbBody.querySelectorAll('tr').forEach(function (tr) {
+      var cell = tr.querySelector('.col-photo');
+      var cls = tr.querySelector('[data-col="className"]');
+      var name = tr.querySelector('[data-col="name"]');
+      if (!cell || !cls || !name) return;
+      cell.innerHTML = rosterPhotoCell(cls.value.trim(), name.value.trim());
+    });
+  }
+
+  /** 只讀目前選的那一班；「全部班級」不讀，避免一次載入全校照片。 */
+  function loadRosterPhotos(force) {
+    var cn = rosterPhotoClass();
+    if (!cn || !canEdit() || App.appView !== 'teacher' || App.teacherTab !== 'roster') return;
+    if (!force && rosterPhotos.className === cn && (rosterPhotos.map || rosterPhotos.loading === cn)) return;
+    rosterPhotos = { className: cn, map: null, loading: cn };
+    api('getStudentPhotos', [cn]).then(function (data) {
+      if (rosterPhotos.loading !== cn) return;
+      var map = {};
+      ((data && data.photos) || []).forEach(function (p) {
+        if (p && p.photo && p.name) map[photoNameKey(p.name)] = p.photo;
+      });
+      rosterPhotos = { className: cn, map: map, loading: '' };
+      applyRosterPhotos();
+    }).catch(function (error) {
+      if (rosterPhotos.loading === cn) rosterPhotos.loading = '';
+      if (/未知的操作|後端還沒更新/.test(String(error && error.message))) {
+        toast('學生照片要先把新版 Code.gs 貼上 Apps Script 並部署新版本', 6000);
+      }
+    });
+  }
+
+  function rosterStudentsOf(className) {
+    var room = App.classroom && App.classroom.className === className ? App.classroom : null;
+    var list = room ? (room.students || []) : (App.dbRows || []).filter(function (row) {
+      return row.className === className;
+    });
+    return list.filter(function (s) { return s && s.name; }).map(function (s) {
+      return { seatNo: String(s.seatNo || ''), name: String(s.name).trim() };
+    });
+  }
+
+  /**
+   * 檔名對名單：「01_王小明.jpg」「王小明.jpg」都可以。
+   * 姓名完全一樣最優先；只差一個字且只有一位符合算「相近」要老師確認；只有座號沒有姓名才用座號。
+   */
+  function matchRosterPhotoFiles(files, students) {
+    var byName = {};
+    students.forEach(function (s) { byName[photoNameKey(s.name)] = s; });
+    var out = { matched: [], near: [], unmatched: [] };
+    var used = {};
+    files.forEach(function (file) {
+      if (!/\.(jpe?g|png|webp)$/i.test(file.name) && !/^image\/(jpeg|png|webp)$/.test(file.type || '')) {
+        out.unmatched.push({ file: file, reason: '不是 JPG／PNG 圖片' });
+        return;
+      }
+      var stem = file.name.replace(/\.[^.]+$/, '');
+      var m = stem.match(/^\s*(\d{1,3})[\s_\-.、]*(.*)$/);
+      var seat = m ? Number(m[1]) : NaN;
+      var name = photoNameKey(m ? m[2] : stem);
+      var hit = name ? byName[name] : null;
+      var kind = 'matched';
+      if (!hit && name) {
+        var close = students.filter(function (s) {
+          var key = photoNameKey(s.name);
+          if (key.length !== name.length) return false;
+          var diff = 0;
+          for (var i = 0; i < key.length; i++) if (key.charAt(i) !== name.charAt(i)) diff++;
+          return diff === 1;
+        });
+        if (close.length === 1) {
+          hit = close[0];
+          kind = 'near';
+        }
+      }
+      if (!hit && !name && isFinite(seat)) {
+        hit = students.filter(function (s) { return Number(s.seatNo) === seat; })[0] || null;
+      }
+      if (!hit) {
+        out.unmatched.push({ file: file, reason: '名單沒有這位學生' });
+        return;
+      }
+      var key = photoNameKey(hit.name);
+      if (used[key]) {
+        out.unmatched.push({ file: file, reason: hit.name + ' 已有另一張照片' });
+        return;
+      }
+      used[key] = true;
+      out[kind].push({ file: file, student: hit });
+    });
+    return out;
+  }
+
+  /** 縮成 150×188 的小 JPEG（臉在上方，裁時偏上），存試算表一格放得下。 */
+  function rosterPhotoJpeg(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        var w = 150;
+        var h = 188;
+        var scale = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+        var sw = w / scale;
+        var sh = h / scale;
+        var sx = (img.naturalWidth - sw) / 2;
+        var sy = Math.max(0, (img.naturalHeight - sh) * 0.3);
+        var canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        var ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+        var quality = 0.85;
+        var data = canvas.toDataURL('image/jpeg', quality);
+        while (data.length > 45000 && quality > 0.4) {
+          quality -= 0.15;
+          data = canvas.toDataURL('image/jpeg', quality);
+        }
+        resolve(data);
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(url);
+        reject(new Error(file.name + ' 讀不出來，請換成 JPG 或 PNG'));
+      };
+      img.src = url;
+    });
+  }
+
+  function saveRosterPhotos(className, items) {
+    toast('正在縮小並儲存 ' + items.length + ' 張照片…', 60000);
+    var photos = [];
+    return items.reduce(function (chain, item) {
+      return chain.then(function () {
+        return rosterPhotoJpeg(item.file).then(function (data) {
+          photos.push({ seatNo: item.student.seatNo, name: item.student.name, photo: data });
+        });
+      });
+    }, Promise.resolve()).then(function () {
+      var batches = [];
+      for (var i = 0; i < photos.length; i += 40) batches.push(photos.slice(i, i + 40));
+      return batches.reduce(function (chain, batch) {
+        return chain.then(function () {
+          return api('saveStudentPhotos', [{ className: className, photos: batch }]);
+        });
+      }, Promise.resolve());
+    }).then(function () {
+      if (rosterPhotos.className === className && rosterPhotos.map) {
+        photos.forEach(function (p) { rosterPhotos.map[photoNameKey(p.name)] = p.photo; });
+        applyRosterPhotos();
+      } else {
+        loadRosterPhotos(true);
+      }
+      toast('已存 ' + photos.length + ' 張學生照片（只在教師名單顯示）', 5000);
+    }).catch(function (error) {
+      toast(error && error.message ? error.message : '照片沒有存成功', 6000);
+    });
+  }
+
+  function uploadRosterPhotoFiles(fileList) {
+    var className = rosterPhotoClass();
+    if (!className) {
+      toast('請先在上方「班級」選一個班，再上傳照片');
+      return;
+    }
+    var files = Array.prototype.slice.call(fileList || []);
+    if (!files.length) return;
+    var students = rosterStudentsOf(className);
+    if (!students.length) {
+      toast(className + ' 名單是空的，請先建立名單');
+      return;
+    }
+    var result = matchRosterPhotoFiles(files, students);
+    var ready = result.matched.concat(result.near);
+    var lines = [className + ' 照片對應結果：', '・依姓名對到 ' + result.matched.length + ' 張'];
+    if (result.near.length) {
+      lines.push('・姓名差一個字，請確認：');
+      result.near.forEach(function (item) { lines.push('　' + item.file.name + ' → ' + item.student.name); });
+    }
+    if (result.unmatched.length) {
+      lines.push('・對不到、不會存：');
+      result.unmatched.forEach(function (item) { lines.push('　' + item.file.name + '（' + item.reason + '）'); });
+    }
+    if (!ready.length) {
+      window.alert(lines.join('\n') + '\n\n沒有可以存的照片。檔名請用學生姓名，例如「王小明.jpg」或「01_王小明.jpg」。');
+      return;
+    }
+    lines.push('', '要存 ' + ready.length + ' 張嗎？照片只在教師模式的名單顯示，座位表不會顯示。');
+    if (!window.confirm(lines.join('\n'))) return;
+    saveRosterPhotos(className, ready);
+  }
+
+  function uploadOneRosterPhoto(file) {
+    var target = rosterPhotoTarget;
+    rosterPhotoTarget = null;
+    if (!file || !target) return;
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type || '') && !/\.(jpe?g|png|webp)$/i.test(file.name)) {
+      toast('請選 JPG 或 PNG 圖片');
+      return;
+    }
+    saveRosterPhotos(target.className, [{ file: file, student: { seatNo: target.seatNo, name: target.name } }]);
   }
 
   function addDatabaseRow(row, focus) {
@@ -11013,6 +11283,7 @@
       '<td class="col-class"><input data-col="className" type="text" maxlength="40" value="' + escapeHtml(row.className || '') + '"' + locked + ' /></td>' +
       '<td class="col-seat"><input data-col="seatNo" type="text" maxlength="12" value="' + escapeHtml(row.seatNo || '') + '"' + locked + ' /></td>' +
       '<td class="col-name"><input data-col="name" type="text" maxlength="40" value="' + escapeHtml(row.name || '') + '"' + locked + ' /></td>' +
+      '<td class="col-photo">' + rosterPhotoCell(row.className, row.name) + '</td>' +
       '<td class="col-score"><input data-col="score" type="number" step="1" value="' + score + '"' + locked + ' /></td>' +
       '<td class="col-del">' + del + '</td>';
     els.dbBody.appendChild(tr);
