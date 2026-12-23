@@ -257,6 +257,10 @@ function handleRequest_(req) {
         return setHandoutSkipApi_(req.titles);
       case 'runAiAuto':
         return runAiAutoApi_();
+      case 'getStudentPhotos':
+        return getStudentPhotosApi_(req.className);
+      case 'saveStudentPhotos':
+        return saveStudentPhotosApi_(req.className, req.photos);
       default:
         return { ok: false, error: '未知的操作：' + action };
     }
@@ -311,6 +315,97 @@ function getSs_() {
     return SpreadsheetApp.openById(SPREADSHEET_ID);
   }
   return SpreadsheetApp.getActiveSpreadsheet();
+}
+
+/**
+ * 學生大頭照：只給教師名單頁看。存在獨立工作表，不放進整包雲端資料，座位表不會載入。
+ * 照片是網頁縮好的小 JPEG（data URL），一格試算表上限 5 萬字。
+ */
+var PHOTO_SHEET_ = '學生照片';
+var PHOTO_HEADERS_ = ['班級', '座號', '姓名', '照片', '更新時間'];
+var PHOTO_MAX_CHARS_ = 48000;
+
+function photoSheet_(create) {
+  var ss = getSs_();
+  var sh = ss.getSheetByName(PHOTO_SHEET_);
+  if (!sh && create) {
+    sh = ss.insertSheet(PHOTO_SHEET_);
+    sh.getRange(1, 1, 1, PHOTO_HEADERS_.length).setValues([PHOTO_HEADERS_]);
+    sh.setFrozenRows(1);
+    sh.getRange('B:B').setNumberFormat('@');
+  }
+  return sh;
+}
+
+function getStudentPhotosApi_(className) {
+  var cn = String(className || '').trim();
+  if (!cn) throw new Error('請指定班級');
+  var sh = photoSheet_(false);
+  var photos = [];
+  if (sh && sh.getLastRow() >= 2) {
+    sh.getRange(2, 1, sh.getLastRow() - 1, 4).getValues().forEach(function (r) {
+      if (String(r[0]).trim() !== cn || !r[3]) return;
+      photos.push({ seatNo: String(r[1]).trim(), name: String(r[2]).trim(), photo: String(r[3]) });
+    });
+  }
+  return { ok: true, className: cn, photos: photos };
+}
+
+/** 同班同姓名就更新；photo 空白＝刪掉那位的照片。 */
+function saveStudentPhotosApi_(className, list) {
+  var cn = String(className || '').trim();
+  if (!cn) throw new Error('請指定班級');
+  list = parseMaybeJson_(list);
+  if (!Array.isArray(list) || !list.length) throw new Error('沒有要存的照片');
+  if (list.length > 80) throw new Error('一次最多存 80 張照片');
+  var clean = list.map(function (p) {
+    var name = String((p && p.name) || '').trim();
+    var photo = String((p && p.photo) || '');
+    if (!name) throw new Error('照片缺少姓名');
+    if (photo && (photo.length > PHOTO_MAX_CHARS_ || !/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(photo))) {
+      throw new Error(name + ' 的照片格式不對或太大');
+    }
+    return { seatNo: String((p && p.seatNo) || '').trim(), name: name, photo: photo };
+  });
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = photoSheet_(true);
+    var last = sh.getLastRow();
+    var width = PHOTO_HEADERS_.length;
+    var rows = last >= 2 ? sh.getRange(2, 1, last - 1, width).getValues() : [];
+    var index = {};
+    rows.forEach(function (r, i) {
+      if (String(r[0]).trim() === cn) index[String(r[2]).trim()] = i;
+    });
+    var now = new Date();
+    var saved = 0;
+    var removed = 0;
+    clean.forEach(function (p) {
+      var i = index[p.name];
+      if (!p.photo) {
+        if (i != null && rows[i]) {
+          rows[i] = null;
+          removed++;
+        }
+        return;
+      }
+      var row = [cn, p.seatNo, p.name, p.photo, now];
+      if (i != null && rows[i]) {
+        rows[i] = row;
+      } else {
+        index[p.name] = rows.length;
+        rows.push(row);
+      }
+      saved++;
+    });
+    var keep = rows.filter(Boolean);
+    if (last >= 2) sh.getRange(2, 1, last - 1, width).clearContent();
+    if (keep.length) sh.getRange(2, 1, keep.length, width).setValues(keep);
+    return { ok: true, className: cn, saved: saved, removed: removed };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 var TIMETABLE_CACHE_SECS_ = 600;

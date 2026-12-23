@@ -242,6 +242,9 @@
           </div>
           <p id="scoreDayLabel" class="score-day-label teacher-date-only">正在看今天的加扣分</p>
           <button type="button" class="tool teacher-tab-only" data-for-tab="roster" id="btnDbAdd">新增一列</button>
+          <button type="button" class="tool teacher-tab-only" data-for-tab="roster" id="btnRosterPhotos">上傳學生照片</button>
+          <input id="rosterPhotoFiles" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden />
+          <input id="rosterPhotoOne" type="file" accept="image/jpeg,image/png,image/webp" hidden />
           <div id="gradesSubnav" class="grades-subnav" hidden role="tablist" aria-label="成績子頁">
             <button type="button" class="tool tab-on" data-grades-sub="daily">每日加扣</button>
             <button type="button" class="tool" data-grades-sub="summary">學期成績</button>
@@ -367,6 +370,7 @@
                     <th>班級</th>
                     <th>座號</th>
                     <th>姓名</th>
+                    <th class="col-photo">照片</th>
                     <th id="dbScoreHead">分數</th>
                     <th></th>
                   </tr>

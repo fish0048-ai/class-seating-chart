@@ -3906,10 +3906,37 @@
   }
 
   .db-table .col-class { width: 18%; }
-  .db-table .col-seat { width: 16%; }
-  .db-table .col-name { width: 38%; }
-  .db-table .col-score { width: 16%; }
-  .db-table .col-del { width: 12%; text-align: right; }
+  .db-table .col-seat { width: 14%; }
+  .db-table .col-name { width: 30%; }
+  .db-table .col-photo { width: 64px; text-align: center; }
+  .db-table .col-score { width: 14%; }
+  .db-table .col-del { width: 10%; text-align: right; }
+
+  .roster-photo {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 60px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #f6f8fa;
+    overflow: hidden;
+    cursor: pointer;
+  }
+
+  .roster-photo img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .roster-photo.empty {
+    font-size: 11px;
+    color: var(--muted);
+  }
 
   .db-table .tool.danger {
     min-width: 40px;
