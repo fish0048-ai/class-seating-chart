@@ -3938,6 +3938,69 @@
     color: var(--muted);
   }
 
+  .roster-photo-card {
+    width: min(920px, 95vw);
+    max-height: 88vh;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .roster-photo-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+    gap: 10px;
+    overflow: auto;
+    max-height: 54vh;
+    padding: 4px 2px;
+  }
+
+  .photo-pick-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #f9fbfc;
+  }
+
+  .photo-pick-item.is-warn {
+    border-color: #e3a048;
+    background: #fffaf2;
+  }
+
+  .photo-pick-item img {
+    width: 80px;
+    height: 100px;
+    object-fit: cover;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: #fff;
+  }
+
+  .photo-pick-item select {
+    width: 100%;
+    min-height: 34px;
+    font-size: 13px;
+    padding: 4px 6px;
+    border-radius: 6px;
+  }
+
+  .photo-pick-note {
+    margin: 0;
+    font-size: 12px;
+    color: var(--muted);
+    text-align: center;
+    line-height: 1.3;
+    word-break: break-word;
+  }
+
+  .photo-pick-item.is-warn .photo-pick-note {
+    color: #9a5b00;
+  }
+
   .db-table .tool.danger {
     min-width: 40px;
     padding: 0 10px;

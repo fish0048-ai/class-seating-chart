@@ -1155,6 +1155,20 @@
       </div>
     </div>
 
+    <div id="rosterPhotoModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="rosterPhotoTitle">
+      <div class="modal-card roster-photo-card">
+        <p class="modal-kicker">讀取並對應學生照片</p>
+        <h2 id="rosterPhotoTitle" class="hw-remind-title">學生照片預覽</h2>
+        <p id="rosterPhotoSummary" class="hint" role="status" aria-live="polite"></p>
+        <div id="rosterPhotoGrid" class="roster-photo-grid"></div>
+        <p class="hint">可直接上傳整頁學生照片卡截圖或個別照片，系統會讀取圖片裡的姓名與大頭照並自動裁切；若有認錯可直接在下拉選單改人或選「不儲存」。座位表不會顯示照片。</p>
+        <div class="modal-actions">
+          <button type="button" class="tool" id="btnRosterPhotoCancel">取消</button>
+          <button type="button" class="tool primary" id="btnRosterPhotoSave" disabled>儲存照片</button>
+        </div>
+      </div>
+    </div>
+
     <div id="labPrintSheet" class="lab-print-sheet" hidden aria-hidden="true"></div>
 
     <script src="config.js"></script>
