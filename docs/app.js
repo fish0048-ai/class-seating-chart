@@ -702,6 +702,14 @@
     var hwRemindOk = document.getElementById('btnHwRemindOk');
     if (hwRemindOk) hwRemindOk.addEventListener('click', closeHwRemind);
   }
+  var missingListEl = document.getElementById('missingList');
+  if (missingListEl) {
+    missingListEl.addEventListener('change', function (event) {
+      var box = event.target && event.target.closest ? event.target.closest('input[data-hw-hide]') : null;
+      if (!box) return;
+      setHomeworkMissingHidden(box.getAttribute('data-hw-hide'), box.checked);
+    });
+  }
   var conductModal = document.getElementById('conductModal');
   if (conductModal) {
     conductModal.addEventListener('keydown', function (event) {
@@ -4032,6 +4040,11 @@
     return activeHwMissingItems(className).filter(hasHwDueDate_);
   }
 
+  /** 上課模式（座位卡、缺交條、進班提醒）用：老師勾了「座位表不顯示」的作業不列入。教師「缺交作業」清單仍用 completeHwMissingItems。 */
+  function boardHwMissingItems(className) {
+    return completeHwMissingItems(className).filter(function (item) { return !item.hideOnBoard; });
+  }
+
   var HW_MISSING_SEVERE_DAYS = 10;
   var HW_MISSING_SEVERE_NOTE = '超過' + HW_MISSING_SEVERE_DAYS + '天，會先寄B提醒，再寄D';
 
@@ -4052,7 +4065,7 @@
     className = className || (App.classroom && App.classroom.className) || '';
     var seat = normalizeDisplaySeat_(seatNo);
     var lines = [];
-    completeHwMissingItems(className).forEach(function (item) {
+    boardHwMissingItems(className).forEach(function (item) {
       var seats = (item.seats || []).map(normalizeDisplaySeat_);
       if (seats.indexOf(seat) < 0 && seats.indexOf(String(Number(seatNo) || '')) < 0) return;
       lines.push({
@@ -4083,7 +4096,7 @@
 
   function hwMissingSeatSet(className) {
     var set = {};
-    completeHwMissingItems(className).forEach(function (item) {
+    boardHwMissingItems(className).forEach(function (item) {
       (item.seats || []).forEach(function (seat) {
         set[normalizeDisplaySeat_(seat)] = true;
         set[String(Number(seat) || seat)] = true;
@@ -4136,13 +4149,16 @@
         return '<span class="missing-seat-chip" title="' + escapeHtml(nameOf[s] || '') + '">' + escapeHtml(s) +
           (nameOf[s] ? ' ' + escapeHtml(nameOf[s]) : '') + '</span>';
       }).join('');
-      return '<div class="missing-item' + (severe ? ' missing-item-severe' : '') + '">' +
+      var hideId = String(item.id || '').replace(/^gb-/, '');
+      return '<div class="missing-item' + (severe ? ' missing-item-severe' : '') + (item.hideOnBoard ? ' missing-item-hidden' : '') + '">' +
         '<div class="missing-item-head">' +
           '<strong>' + escapeHtml(item.title || '作業') + (severe ? '｜嚴重缺交' : '') + '</strong>' +
           '<span class="missing-due' + (severe ? ' missing-due-severe' : '') + '">期限 ' +
             escapeHtml(item.dueDate) + '（已缺 ' + daysLate + ' 工作天）' +
             (severe ? '｜嚴重（' + HW_MISSING_SEVERE_NOTE + '）' : '') + '</span>' +
           '<span class="missing-count">未繳 ' + (item.seats || []).length + ' 人</span>' +
+          '<label class="missing-hide-pick" title="勾選後，上課模式的座位卡、缺交條與進班提醒不再顯示這份作業的缺交；成績不受影響">' +
+            '<input type="checkbox" data-hw-hide="' + escapeHtml(hideId) + '"' + (item.hideOnBoard ? ' checked' : '') + ' /> 座位表不顯示</label>' +
         '</div>' +
         '<div class="missing-seat-chips">' + seats + '</div>' +
         '</div>';
@@ -4164,6 +4180,24 @@
     }
     list.innerHTML = html;
   }
+  /** 勾「座位表不顯示」：只記在這班的作業欄，存好後重畫缺交清單、缺交條與座位卡。 */
+  function setHomeworkMissingHidden(id, hidden) {
+    var className = teacherTargetClass();
+    if (!className || !id) return;
+    api('setHomeworkMissingHidden', [{ className: className, id: id, hidden: hidden }]).then(function (data) {
+      if (data && data.hwMissing) App.hwMissing = data.hwMissing;
+      renderHwMissingTab();
+      renderHwMissingBanner();
+      if (App.classroom) renderBoard();
+      var msg = hidden ? '座位表不再顯示這份作業的缺交' : '座位表恢復顯示這份作業的缺交';
+      if (data && data.synced === false) msg += '（還沒同步到雲端，請按「立即同步」）';
+      toast(msg);
+    }).catch(function (err) {
+      toast(err && err.message ? err.message : '設定失敗');
+      renderHwMissingTab();
+    });
+  }
+
   function studentsForMissingClass_(className) {
     className = String(className || '').trim();
     if (!className) return [];
@@ -4218,7 +4252,7 @@
       nameOf[normalizeDisplaySeat_(s.seatNo)] = s.name || '';
     });
     var bySeat = {};
-    completeHwMissingItems(cn).forEach(function (item) {
+    boardHwMissingItems(cn).forEach(function (item) {
       var days = hwMissingDaysLate_(item);
       (item.seats || []).forEach(function (seat) {
         var s = normalizeDisplaySeat_(seat);
@@ -4271,7 +4305,7 @@
     }
     var severe = [];
     var normal = [];
-    completeHwMissingItems(App.classroom.className).forEach(function (item) {
+    boardHwMissingItems(App.classroom.className).forEach(function (item) {
       if (isHwMissingSevere_(hwMissingDaysLate_(item))) severe.push(item);
       else normal.push(item);
     });
@@ -7522,6 +7556,7 @@
         dueDate: col.dueDate,
         max: col.max,
         excluded: !!col.excluded,
+        hideMissing: col.hideMissing ? true : undefined,
         records: JSON.parse(JSON.stringify(col.records || {}))
       };
     });

@@ -1706,6 +1706,20 @@
     font-weight: 700;
   }
 
+  .missing-hide-pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 13px;
+    color: var(--muted);
+    cursor: pointer;
+  }
+
+  .missing-item-hidden {
+    opacity: 0.7;
+    border-style: dashed;
+  }
+
   .col-skip {
     display: flex;
     align-items: center;
