@@ -278,6 +278,7 @@
         dueDate: col.dueDate,
         max: col.max,
         excluded: !!col.excluded,
+        hideMissing: col.hideMissing ? true : undefined,
         classroomAt: col.classroomAt || undefined,
         scores: Object.assign({}, col.scores || {}),
         records: col.records ? JSON.parse(JSON.stringify(col.records)) : undefined
@@ -664,6 +665,8 @@
         excluded: !!raw.excluded,
         records: records
       };
+      // 座位表不顯示這份作業的缺交（只影響上課模式，教師「缺交作業」清單與成績都照舊）
+      if (raw.hideMissing) col.hideMissing = true;
       // Classroom 更新時間：雲端合併時較新的那份繳交紀錄為準（Code.gs mergeCloudGradeColumns_）
       if (raw.classroomAt) col.classroomAt = String(raw.classroomAt);
       return col;
@@ -1935,6 +1938,7 @@
         dueDate: due,
         note: '',
         source: 'gradebook',
+        hideOnBoard: !!col.hideMissing,
         deleted: false,
         createdAt: '',
         updatedAt: ''
@@ -3161,6 +3165,38 @@
       return gradebookResult_(className, ensureGrades_(store, className || '範例班')).then(function (data) {
         result = data;
         result.sharedCount = changed;
+        if (!cloudOn() || !hydrated) return result;
+        clearTimeout(saveTimer);
+        saveTimer = null;
+        return pushCloud_(memStore).then(function () {
+          result.synced = true;
+          return result;
+        }).catch(function (err) {
+          result.synced = false;
+          result.cloudError = err && err.message ? err.message : '雲端同步失敗';
+          return result;
+        });
+      });
+    },
+    /** 某份作業的缺交「座位表不顯示」：只改這個班的作業欄，不影響成績與教師缺交清單。 */
+    setHomeworkMissingHidden: function (body) {
+      var store = loadStore();
+      var className = String((body && body.className) || '').trim();
+      var id = String((body && body.id) || '').replace(/^gb-/, '');
+      if (!className || !id) throw new Error('缺少班級或作業');
+      var hidden = !!(body && body.hidden);
+      var book = ensureGrades_(store, className);
+      var hit = null;
+      (book.homeworks || []).forEach(function (col) {
+        if (col && String(col.id) === id) hit = col;
+      });
+      if (!hit) throw new Error('找不到這份作業');
+      if (hidden) hit.hideMissing = true;
+      else delete hit.hideMissing;
+      saveStore(store);
+      var result = null;
+      return gradebookResult_(className, book).then(function (data) {
+        result = data;
         if (!cloudOn() || !hydrated) return result;
         clearTimeout(saveTimer);
         saveTimer = null;
