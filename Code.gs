@@ -660,27 +660,16 @@ function classroomSeatCode_(profile) {
   return '';
 }
 
-/** 學生有沒有上傳雲端硬碟附件（空白按繳交、從頭沒交通常都沒有）。 */
-function classroomHasDriveFiles_(sub) {
-  var list = sub && sub.assignmentSubmission && sub.assignmentSubmission.attachments;
-  if (!list || !list.length) return false;
-  for (var i = 0; i < list.length; i++) {
-    if (list[i] && list[i].driveFile && list[i].driveFile.id) return true;
-  }
-  return false;
-}
-
 /**
- * 是否為「真的打 0 分」（有繳交、遲交扣光等），不是標缺交自動帶的 0。
- * Classroom UI：真 0 分通常已發還且有上傳檔；「草稿 • 缺交」只有 draft 0；
- * 「有按繳交沒檔案被退回再標缺交」即使 assigned 0 也不該當已評分。
+ * 是否為「真的打 0 分」（遲交扣光、交紙本太晚等），不是標缺交自動帶的 0。
+ * 跟 Classroom 畫面一致：分數「已發還」後就不再標缺交，所以已繳交或已發還的 0 都算已評分；
+ * 交紙本的學生沒有上傳檔、也可能沒按繳交，不能用這兩點排除。
+ * 「草稿 • 缺交」只有 draft 0（沒有 assignedGrade），空白退回標缺交也沒有發還分數，都不會進來。
  */
 function classroomRealZeroGrade_(sub) {
   if (!sub || sub.assignedGrade == null || !isFinite(Number(sub.assignedGrade))) return false;
   if (Number(sub.assignedGrade) !== 0) return false;
-  if (sub.state === 'TURNED_IN') return true;
-  // 已發還的 0：要曾繳交過且有上傳檔，才跟「空白退回／從頭缺交」分開
-  return sub.state === 'RETURNED' && !!classroomFirstTurnIn_(sub) && classroomHasDriveFiles_(sub);
+  return sub.state === 'TURNED_IN' || sub.state === 'RETURNED';
 }
 
 /**
@@ -1279,7 +1268,7 @@ function diagnoseClassroom() {
   }, 'courses').filter(function (c) {
     return (String(c.name || '') + ' ' + String(c.section || '')).indexOf(cn) >= 0;
   });
-  Logger.log('版本 2026-11-02｜' + cn + ' 對到課程：' + courses.map(function (c) { return c.name; }).join('、'));
+  Logger.log('版本 2026-12-24｜' + cn + ' 對到課程：' + courses.map(function (c) { return c.name; }).join('、'));
   courses.forEach(function (course) {
     var students = classroomListAll_(function (token) {
       return Classroom.Courses.Students.list(course.id, { pageSize: 100, pageToken: token || undefined });
@@ -1299,15 +1288,23 @@ function diagnoseClassroom() {
       var graded = 0;
       var turnedIn = 0;
       var assigned = [];
+      var siteMissing = [];
       subs.forEach(function (sub) {
         var code = codeOf[sub.userId];
         if (!code || code === '?') return;
         if (sub.assignedGrade != null) graded += 1;
         else if (sub.state === 'TURNED_IN') turnedIn += 1;
         else assigned.push(code.slice(-2) + (sub.draftGrade != null ? '(草稿' + sub.draftGrade + '分)' : ''));
+        if (classroomScore_(sub) === '') {
+          var files = ((sub.assignmentSubmission && sub.assignmentSubmission.attachments) || []).length;
+          siteMissing.push(code.slice(-2) + '(' + sub.state +
+            (sub.assignedGrade != null ? '、發還' + sub.assignedGrade : '') +
+            (sub.draftGrade != null ? '、草稿' + sub.draftGrade : '') +
+            (classroomFirstTurnIn_(sub) ? '、曾按繳交' : '') + (files ? '、檔案' + files : '') + ')');
+        }
       });
-      Logger.log('【' + cw.title + '】已評分 ' + graded + '、已繳交 ' + turnedIn + '、已指派（算未繳）' + assigned.length +
-        '：' + (assigned.join(' ') || '無'));
+      Logger.log('【' + cw.title + '】已評分 ' + graded + '、已繳交 ' + turnedIn + '、已指派 ' + assigned.length +
+        '：' + (assigned.join(' ') || '無') + '｜網站算未繳 ' + siteMissing.length + '：' + (siteMissing.join(' ') || '無'));
     });
   });
 }
